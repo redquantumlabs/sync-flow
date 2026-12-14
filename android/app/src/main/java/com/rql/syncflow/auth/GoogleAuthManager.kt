@@ -3,6 +3,9 @@ package com.rql.syncflow.auth
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
@@ -14,6 +17,7 @@ import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -85,20 +89,35 @@ class GoogleAuthManager(context: Context) {
 
   fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
     if (requestCode != REQUEST_CODE_AUTHORIZE) return
-    if (resultCode != Activity.RESULT_OK || data == null) {
-      deliverConnectResult(
-        Result.failure(Exception("Google sign-in was cancelled.")),
-      )
-      return
+    if (data != null) {
+      try {
+        val result = Identity.getAuthorizationClient(appContext)
+          .getAuthorizationResultFromIntent(data)
+        if (resultCode == Activity.RESULT_OK && !result.accessToken.isNullOrBlank()) {
+          handleAuthorizationResult(result)
+          return
+        }
+        Log.w(TAG, "Auth resultCode=$resultCode, hasToken=${!result.accessToken.isNullOrBlank()}, extras=${data.extras?.keySet()}")
+      } catch (ex: Exception) {
+        Log.e(TAG, "Authorization failed in onActivityResult (resultCode=$resultCode)", ex)
+        val friendly = mapGmsError(ex)
+        authStore.markAuthError(friendly)
+        deliverConnectResult(Result.failure(Exception(friendly)))
+        return
+      }
     }
-    try {
-      val result = Identity.getAuthorizationClient(appContext)
-        .getAuthorizationResultFromIntent(data)
-      handleAuthorizationResult(result)
-    } catch (ex: Exception) {
-      val friendly = mapGmsError(ex)
-      authStore.markAuthError(friendly)
-      deliverConnectResult(Result.failure(Exception(friendly)))
+
+    if (resultCode != Activity.RESULT_OK) {
+      Log.w(TAG, "Authorization returned resultCode=$resultCode with data=$data")
+      val sha1 = getAppSha1Fingerprint()
+      val msg = if (data == null) {
+        "Google sign-in was cancelled (result=$resultCode). If the consent sheet closed immediately without letting you pick an account, ensure Google Cloud Console has an Android OAuth 2.0 Client ID for ${appContext.packageName} (SHA-1: $sha1) and your Google account is added as a test user."
+      } else {
+        "Google sign-in did not complete (result=$resultCode). Ensure an Android OAuth 2.0 Client ID is configured for ${appContext.packageName} (SHA-1: $sha1)."
+      }
+      authStore.markAuthError(msg)
+      deliverConnectResult(Result.failure(Exception(msg)))
+      return
     }
   }
 
@@ -262,9 +281,11 @@ class GoogleAuthManager(context: Context) {
 
   private fun mapGmsError(ex: Exception): String {
     if (ex is ApiException) {
+      val sha1 = getAppSha1Fingerprint()
       return when (ex.statusCode) {
-        10 -> "Google OAuth is not configured for this app's package (${appContext.packageName}) and SHA-1 fingerprint in Google Cloud Console (DEVELOPER_ERROR)."
-        12501 -> "Google sign-in was cancelled."
+        10 -> "Google OAuth is not configured for ${appContext.packageName} (SHA-1: $sha1) in Google Cloud Console (DEVELOPER_ERROR)."
+        16, 12501 -> "Google sign-in was cancelled (code ${ex.statusCode})."
+        12500 -> "Google sign-in failed (code 12500). Ensure Google Cloud OAuth consent screen & SHA-1 ($sha1) for ${appContext.packageName} are configured."
         7 -> "Network error while contacting Google Play Services."
         else -> "Google authentication error (code ${ex.statusCode}): ${ex.localizedMessage ?: "Unknown error"}"
       }
@@ -272,7 +293,27 @@ class GoogleAuthManager(context: Context) {
     return ex.localizedMessage ?: "Google authentication failed."
   }
 
+  private fun getAppSha1Fingerprint(): String {
+    return try {
+      val pm = appContext.packageManager
+      val sigBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val info = pm.getPackageInfo(appContext.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+      } else {
+        @Suppress("DEPRECATION")
+        val info = pm.getPackageInfo(appContext.packageName, PackageManager.GET_SIGNATURES)
+        @Suppress("DEPRECATION")
+        info.signatures?.firstOrNull()?.toByteArray()
+      } ?: return "unavailable"
+      val digest = MessageDigest.getInstance("SHA-1").digest(sigBytes)
+      digest.joinToString(":") { "%02X".format(it) }
+    } catch (_: Exception) {
+      "unavailable"
+    }
+  }
+
   companion object {
+    private const val TAG = "SyncFlowAuth"
     const val REQUEST_CODE_AUTHORIZE = 9101
     private const val TOKEN_TTL_MS = 50 * 60 * 1000L
   }
