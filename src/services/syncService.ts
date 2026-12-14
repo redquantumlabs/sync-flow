@@ -84,4 +84,11 @@ export const syncService = {
     }
     return NativeSync.module.ensureNotificationPermission();
   },
+
+  async sendTestNotification(): Promise<boolean> {
+    if (!NativeSync.isAvailable()) {
+      return false;
+    }
+    return NativeSync.module.sendTestNotification();
+  },
 };

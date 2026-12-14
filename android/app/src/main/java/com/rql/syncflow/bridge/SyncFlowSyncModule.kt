@@ -16,6 +16,7 @@ import com.rql.syncflow.data.SyncFlowDbHelper
 import com.rql.syncflow.sync.ConnectivityMonitor
 import com.rql.syncflow.sync.SyncEngine
 import com.rql.syncflow.sync.SyncEventBus
+import com.rql.syncflow.sync.SyncNotificationHelper
 import com.rql.syncflow.sync.SyncScheduler
 import java.util.concurrent.Executors
 
@@ -177,6 +178,20 @@ class SyncFlowSyncModule(private val reactContext: ReactApplicationContext) :
         }
       },
     )
+  }
+
+  @ReactMethod
+  fun sendTestNotification(promise: Promise) {
+    try {
+      SyncNotificationHelper(reactContext).showSummary(
+        enabled = true,
+        title = "SyncFlow Notifications Active",
+        message = "You will receive backup progress, completion summaries, and sync alerts here.",
+      )
+      promise.resolve(true)
+    } catch (ex: Exception) {
+      promise.reject("NOTIFICATION_TEST_ERROR", ex.message, ex)
+    }
   }
 
   private fun emitState() {

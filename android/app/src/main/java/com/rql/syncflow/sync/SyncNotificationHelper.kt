@@ -36,10 +36,10 @@ class SyncNotificationHelper(context: Context) {
 
       val alertChannel = NotificationChannel(
         CHANNEL_ALERTS,
-        "Backup Alerts",
+        "Backup Status & Alerts",
         NotificationManager.IMPORTANCE_DEFAULT,
       ).apply {
-        description = "Important sync errors and authentication alerts"
+        description = "Backup completion summaries, sync errors, and account alerts"
       }
 
       manager.createNotificationChannel(progressChannel)
@@ -95,14 +95,31 @@ class SyncNotificationHelper(context: Context) {
     }
   }
 
+  fun updateScanning(enabled: Boolean) {
+    if (!enabled) return
+    val notification = buildProgressNotification(
+      title = "SyncFlow Backup",
+      text = "Scanning monitored folders...",
+      indeterminate = true,
+    )
+    safeNotify(NOTIF_ID_PROGRESS, notification)
+  }
+
   fun updateProgress(
     enabled: Boolean,
     fileName: String,
     progressPercent: Int,
+    currentIndex: Int = 0,
+    totalCount: Int = 0,
   ) {
     if (!enabled) return
+    val title = if (totalCount > 1 && currentIndex > 0) {
+      "Syncing $currentIndex of $totalCount to Drive"
+    } else {
+      "Syncing to Google Drive"
+    }
     val notification = buildProgressNotification(
-      title = "Syncing to Google Drive",
+      title = title,
       text = "$fileName ($progressPercent%)",
       progressPercent = progressPercent,
       indeterminate = false,
@@ -112,6 +129,20 @@ class SyncNotificationHelper(context: Context) {
 
   fun clearProgress() {
     manager.cancel(NOTIF_ID_PROGRESS)
+  }
+
+  fun showSummary(enabled: Boolean, title: String, message: String) {
+    if (!enabled) return
+    val notification = NotificationCompat.Builder(appContext, CHANNEL_ALERTS)
+      .setSmallIcon(R.drawable.ic_notification)
+      .setColor(ContextCompat.getColor(appContext, R.color.notification_accent))
+      .setContentTitle(title)
+      .setContentText(message)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+      .setAutoCancel(true)
+      .setContentIntent(launchAppIntent())
+      .build()
+    safeNotify(NOTIF_ID_SUMMARY, notification)
   }
 
   fun showAlert(enabled: Boolean, title: String, message: String) {
@@ -141,5 +172,6 @@ class SyncNotificationHelper(context: Context) {
     const val CHANNEL_ALERTS = "syncflow_alerts"
     const val NOTIF_ID_PROGRESS = 2001
     const val NOTIF_ID_ALERT = 2002
+    const val NOTIF_ID_SUMMARY = 2003
   }
 }

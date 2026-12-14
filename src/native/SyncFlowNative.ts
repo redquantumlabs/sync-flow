@@ -52,6 +52,7 @@ interface NativeSyncModule {
   clearCompletedHistory(): Promise<void>;
   getNetworkStatus(): Promise<NetworkStatus>;
   ensureNotificationPermission(): Promise<boolean>;
+  sendTestNotification(): Promise<boolean>;
 }
 
 interface NativeSettingsModule {

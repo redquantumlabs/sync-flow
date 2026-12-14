@@ -20,6 +20,7 @@ import { UploadItemCard } from '../components/UploadItemCard';
 import { useAppTheme } from '../context/ThemeContext';
 import { useSyncFlow } from '../hooks/useSyncFlow';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
+import { syncService } from '../services/syncService';
 import { formatRelativeTime, getSyncStateMeta } from '../utils/formatters';
 
 type Props = CompositeScreenProps<
@@ -34,6 +35,7 @@ export function HomeDashboardScreen({ navigation }: Props) {
     stats,
     mappings,
     uploads,
+    settings,
     network,
     refreshAll,
     syncNow,
@@ -69,6 +71,9 @@ export function HomeDashboardScreen({ navigation }: Props) {
     }
     setSyncingTrigger(true);
     try {
+      if (settings.notificationsEnabled) {
+        await syncService.ensureNotificationPermission().catch(() => false);
+      }
       await syncNow();
     } catch (err) {
       setSyncError(

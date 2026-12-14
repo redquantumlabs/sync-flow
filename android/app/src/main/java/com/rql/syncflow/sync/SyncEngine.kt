@@ -71,6 +71,9 @@ class SyncEngine(context: Context) {
 
       // 1. Scan all enabled local folders first so offline changes are queued immediately.
       db.updateRuntimeState("SCANNING")
+      if (manualTrigger) {
+        notifications.updateScanning(settings.notificationsEnabled)
+      }
       emitState()
 
       val pendingRenames = mutableListOf<Pair<FileSnapshotRecord, ScannedSafFile>>()
@@ -97,6 +100,13 @@ class SyncEngine(context: Context) {
           "Waiting for Wi-Fi (Wi-Fi-only mode enabled)."
         }
         db.updateRuntimeState("PAUSED_OFFLINE", lastError = offlineMsg)
+        if (manualTrigger) {
+          notifications.showSummary(
+            settings.notificationsEnabled,
+            "SyncFlow Paused",
+            offlineMsg,
+          )
+        }
         emitState()
         return true
       }
@@ -184,8 +194,10 @@ class SyncEngine(context: Context) {
       var anyRetryScheduled = false
       var nextRetryDelaySec: Long? = null
       var anyHardFailure = false
+      var uploadedInRun = 0
+      var lastUploadedName: String? = null
 
-      for (job in jobs) {
+      for ((jobIndex, job) in jobs.withIndex()) {
         val currentNet = connectivity.getNetworkStatus()
         if (!connectivity.canUploadOnCurrentNetwork(settings, currentNet)) {
           db.markAllWaitingForInternet()
@@ -269,7 +281,13 @@ class SyncEngine(context: Context) {
                   lastNotifTime = now
                   val pctInt = percent.toInt().coerceIn(0, 100)
                   onProgressUpdate?.invoke(freshJob.fileName, pctInt)
-                  notifications.updateProgress(settings.notificationsEnabled, freshJob.fileName, pctInt)
+                  notifications.updateProgress(
+                    settings.notificationsEnabled,
+                    freshJob.fileName,
+                    pctInt,
+                    jobIndex + 1,
+                    jobs.size,
+                  )
                   emitState()
                 }
               },
@@ -277,6 +295,8 @@ class SyncEngine(context: Context) {
           }
 
           db.markUploadSucceeded(freshJob.id, remoteFileId, freshJob.fileSize)
+          uploadedInRun += 1
+          lastUploadedName = freshJob.fileName
           scanner.recordUploadedSnapshot(
             mappingId = freshJob.mappingId,
             localUri = freshJob.localUri,
@@ -397,8 +417,31 @@ class SyncEngine(context: Context) {
         )
       } else if (permissionError != null) {
         db.updateRuntimeState("ERROR", lastError = permissionError)
+        notifications.showAlert(
+          settings.notificationsEnabled,
+          "Folder Access Needed",
+          permissionError,
+        )
       } else {
         db.updateRuntimeState("IDLE", markSuccessNow = true)
+        if (uploadedInRun > 0) {
+          val summaryMsg = if (uploadedInRun == 1 && lastUploadedName != null) {
+            "Backed up \"$lastUploadedName\" to Google Drive."
+          } else {
+            "Backed up $uploadedInRun files to Google Drive."
+          }
+          notifications.showSummary(
+            settings.notificationsEnabled,
+            "SyncFlow Backup Complete",
+            summaryMsg,
+          )
+        } else if (manualTrigger) {
+          notifications.showSummary(
+            settings.notificationsEnabled,
+            "SyncFlow Up to Date",
+            "No new or modified files found in your monitored folders.",
+          )
+        }
       }
 
       for (mapping in mappings) {

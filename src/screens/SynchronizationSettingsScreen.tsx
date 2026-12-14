@@ -31,6 +31,7 @@ export function SynchronizationSettingsScreen({ navigation }: Props) {
   const [maxRetriesText, setMaxRetriesText] = useState(String(settings.maxRetries));
   const [confirmRemoteDelete, setConfirmRemoteDelete] = useState(false);
   const [savingLimits, setSavingLimits] = useState(false);
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setExtText(settings.excludedExtensions.join(', '));
@@ -57,10 +58,33 @@ export function SynchronizationSettingsScreen({ navigation }: Props) {
   };
 
   const handleToggleNotifications = async (value: boolean) => {
+    setNotifFeedback(null);
     if (value) {
-      await syncService.ensureNotificationPermission().catch(() => false);
+      const granted = await syncService
+        .ensureNotificationPermission()
+        .catch(() => false);
+      if (!granted) {
+        setNotifFeedback(
+          'Notification permission is denied in Android system settings.',
+        );
+      }
     }
     await updateSettings({ notificationsEnabled: value }).catch(() => {});
+  };
+
+  const handleTestNotification = async () => {
+    setNotifFeedback(null);
+    const granted = await syncService
+      .ensureNotificationPermission()
+      .catch(() => false);
+    if (!granted) {
+      setNotifFeedback(
+        'Allow notifications in Android App Settings to see SyncFlow alerts.',
+      );
+      return;
+    }
+    await syncService.sendTestNotification().catch(() => {});
+    setNotifFeedback('Test notification sent to your status bar.');
   };
 
   const handleSaveRules = async () => {
@@ -132,6 +156,24 @@ export function SynchronizationSettingsScreen({ navigation }: Props) {
           value={settings.notificationsEnabled}
           onValueChange={handleToggleNotifications}
         />
+
+        {settings.notificationsEnabled ? (
+          <View style={styles.notifActionRow}>
+            <Button
+              mode="outlined"
+              compact
+              icon="bell-ring-outline"
+              onPress={handleTestNotification}
+            >
+              Send Test Notification
+            </Button>
+            {notifFeedback ? (
+              <Text style={[styles.notifHint, { color: palette.textSecondary }]}>
+                {notifFeedback}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={styles.fieldBlock}>
           <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
@@ -366,6 +408,13 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     borderRadius: 12,
+  },
+  notifActionRow: {
+    alignItems: 'flex-start',
+    gap: 6,
+  },
+  notifHint: {
+    fontSize: 12,
   },
   accountBtn: {
     borderRadius: 12,
