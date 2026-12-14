@@ -258,6 +258,15 @@ class SyncFlowDbHelper private constructor(context: Context) :
       "SELECT id FROM folder_mappings WHERE local_folder_id = ?",
       arrayOf(localFolderId),
     )
+    val previousDriveFolderId = if (existingId != null) {
+      queryString(
+        db,
+        "SELECT drive_folder_id FROM folder_mappings WHERE id = ?",
+        arrayOf(existingId),
+      )
+    } else {
+      null
+    }
     val id = existingId ?: UUID.randomUUID().toString()
     val values = ContentValues().apply {
       put("id", id)
@@ -270,6 +279,10 @@ class SyncFlowDbHelper private constructor(context: Context) :
     }
     if (existingId != null) {
       db.update("folder_mappings", values, "id = ?", arrayOf(id))
+      if (previousDriveFolderId != null && previousDriveFolderId != driveFolderId) {
+        // Destination path changed: reset snapshots so files upload to the new Drive folder.
+        db.delete("file_snapshots", "mapping_id = ?", arrayOf(id))
+      }
     } else {
       db.insertOrThrow("folder_mappings", null, values)
     }
@@ -473,6 +486,70 @@ class SyncFlowDbHelper private constructor(context: Context) :
       db.insertOrThrow("upload_queue", null, values)
     }
     return getUploadItemById(id)!!
+  }
+
+  @Synchronized
+  fun recordRenamedItem(
+    mappingId: String,
+    oldRelativePath: String,
+    newLocalUri: String,
+    newFileName: String,
+    newRelativePath: String,
+    mimeType: String,
+    fileSize: Long,
+    lastModified: Long,
+    contentHash: String?,
+    sourceFolderName: String,
+    destinationFolderId: String,
+    destinationFolderName: String,
+    destinationPath: String,
+    remoteFileId: String,
+  ) {
+    val db = writableDatabase
+    val now = System.currentTimeMillis()
+    val existingId = queryString(
+      db,
+      """
+      SELECT id FROM upload_queue
+      WHERE mapping_id = ? AND relative_path = ?
+      ORDER BY updated_at DESC LIMIT 1
+      """.trimIndent(),
+      arrayOf(mappingId, oldRelativePath),
+    )
+
+    val id = existingId ?: UUID.randomUUID().toString()
+    val values = ContentValues().apply {
+      put("id", id)
+      put("mapping_id", mappingId)
+      put("local_uri", newLocalUri)
+      put("file_name", newFileName)
+      put("relative_path", newRelativePath)
+      put("mime_type", mimeType)
+      put("file_size", fileSize)
+      put("last_modified", lastModified)
+      if (contentHash != null) put("content_hash", contentHash)
+      put("source_folder_name", sourceFolderName)
+      put("destination_folder_id", destinationFolderId)
+      put("destination_folder_name", destinationFolderName)
+      put("destination_path", destinationPath)
+      put("remote_file_id", remoteFileId)
+      putNull("resumable_session_uri")
+      put("status", STATUS_UPLOADED)
+      put("progress", 100.0)
+      put("bytes_uploaded", fileSize)
+      putNull("error_message")
+      putNull("error_code")
+      putNull("next_retry_at")
+      put("updated_at", now)
+      put("uploaded_at", now)
+      if (existingId == null) put("created_at", now)
+    }
+
+    if (existingId != null) {
+      db.update("upload_queue", values, "id = ?", arrayOf(id))
+    } else {
+      db.insertOrThrow("upload_queue", null, values)
+    }
   }
 
   @Synchronized

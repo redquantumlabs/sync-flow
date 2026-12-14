@@ -190,8 +190,13 @@ class SafScanner(private val context: Context) {
     }
 
     for (missing in missingSnapshots) {
+      val missingDir = missing.relativePath.substringBeforeLast('/', "")
       val match = newFilesWithHashes.firstOrNull { (candidate, hash) ->
-        candidate.relativePath !in matchedNewPaths &&
+        val candidateDir = candidate.relativePath.substringBeforeLast('/', "")
+        val sameFolderOrDeleteEnabled =
+          (missingDir == candidateDir) || settings.deleteRemoteOnLocalDelete
+        sameFolderOrDeleteEnabled &&
+          candidate.relativePath !in matchedNewPaths &&
           missing.remoteFileId != null &&
           candidate.fileSize == missing.fileSize &&
           hash.isNotEmpty() &&

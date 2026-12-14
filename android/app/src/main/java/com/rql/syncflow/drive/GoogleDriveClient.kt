@@ -185,14 +185,22 @@ class GoogleDriveClient(context: Context) {
     }
   }
 
-  fun renameRemoteFile(
+  fun moveAndRenameRemoteFile(
     accessToken: String,
     fileId: String,
     newName: String,
+    oldParentId: String?,
+    newParentId: String?,
   ) {
     val payload = JSONObject().put("name", newName)
+    val queryParams = mutableListOf<String>()
+    if (!newParentId.isNullOrBlank() && !oldParentId.isNullOrBlank() && newParentId != oldParentId) {
+      queryParams.add("addParents=${URLEncoder.encode(newParentId, "UTF-8")}")
+      queryParams.add("removeParents=${URLEncoder.encode(oldParentId, "UTF-8")}")
+    }
+    val suffix = if (queryParams.isEmpty()) "" else "?${queryParams.joinToString("&")}"
     val req = Request.Builder()
-      .url("$DRIVE_API/files/$fileId")
+      .url("$DRIVE_API/files/$fileId$suffix")
       .header("Authorization", "Bearer $accessToken")
       .patch(payload.toString().toRequestBody(JSON_MEDIA))
       .build()

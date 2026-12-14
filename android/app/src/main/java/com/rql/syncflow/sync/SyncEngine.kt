@@ -32,7 +32,7 @@ class SyncEngine(context: Context) {
     for (mapping in mappings) {
       if (!scanner.hasPersistedReadPermission(mapping.localUri)) continue
       val scan = scanner.scanAndQueueMapping(mapping, settings)
-      totalQueued += scan.queuedCount
+      totalQueued += scan.queuedCount + scan.renamedItems.size
       for (deleted in scan.deletedSnapshots) {
         db.deleteSnapshot(deleted.id)
       }
@@ -130,32 +130,15 @@ class SyncEngine(context: Context) {
       }
 
       // 4. Process renames and explicit remote deletions (if enabled).
+      val subfolderCache = mutableMapOf<String, String>()
+      var uploadedInRun = 0
+      var lastUploadedName: String? = null
+
       for ((oldSnap, newFile) in pendingRenames) {
-        val remoteId = oldSnap.remoteFileId ?: continue
-        try {
-          if (oldSnap.fileName != newFile.fileName) {
-            driveClient.renameRemoteFile(token, remoteId, newFile.fileName)
-          }
+        val remoteId = oldSnap.remoteFileId
+        val mapping = db.getFolderMappingById(oldSnap.mappingId) ?: continue
+        if (remoteId.isNullOrBlank()) {
           db.deleteSnapshot(oldSnap.id)
-          db.upsertSnapshot(
-            FileSnapshotRecord(
-              id = UUID.randomUUID().toString(),
-              mappingId = oldSnap.mappingId,
-              localUri = newFile.localUri,
-              relativePath = newFile.relativePath,
-              fileName = newFile.fileName,
-              fileSize = newFile.fileSize,
-              lastModified = newFile.lastModified,
-              contentHash = oldSnap.contentHash,
-              remoteFileId = remoteId,
-              remoteParentId = oldSnap.remoteParentId,
-              seenAt = System.currentTimeMillis(),
-            )
-          )
-        } catch (_: Exception) {
-          // If remote rename fails, enqueue new file for upload.
-          db.deleteSnapshot(oldSnap.id)
-          val mapping = db.getFolderMappingById(oldSnap.mappingId) ?: continue
           db.enqueueOrUpdateUpload(
             mappingId = mapping.id,
             localUri = newFile.localUri,
@@ -168,7 +151,101 @@ class SyncEngine(context: Context) {
             sourceFolderName = mapping.localName,
             destinationFolderId = mapping.driveFolderId,
             destinationFolderName = mapping.driveFolderName,
-            destinationPath = mapping.driveFolderPath,
+            destinationPath = buildDestPath(mapping.driveFolderPath, newFile.relativePath),
+            remoteFileId = null,
+            status = SyncFlowDbHelper.STATUS_PENDING,
+          )
+          continue
+        }
+
+        try {
+          val targetParentId = executeUploadWithAuthRetry(
+            initialToken = token,
+            onTokenRefreshed = { token = it },
+          ) { activeToken ->
+            val resolvedParent = resolveTargetFolderId(
+              token = activeToken,
+              rootDriveFolderId = mapping.driveFolderId,
+              relativePath = newFile.relativePath,
+              cache = subfolderCache,
+            )
+            if (oldSnap.fileName != newFile.fileName || oldSnap.remoteParentId != resolvedParent) {
+              driveClient.moveAndRenameRemoteFile(
+                accessToken = activeToken,
+                fileId = remoteId,
+                newName = newFile.fileName,
+                oldParentId = oldSnap.remoteParentId,
+                newParentId = resolvedParent,
+              )
+            }
+            resolvedParent
+          }
+
+          db.deleteSnapshot(oldSnap.id)
+          db.upsertSnapshot(
+            FileSnapshotRecord(
+              id = UUID.randomUUID().toString(),
+              mappingId = oldSnap.mappingId,
+              localUri = newFile.localUri,
+              relativePath = newFile.relativePath,
+              fileName = newFile.fileName,
+              fileSize = newFile.fileSize,
+              lastModified = newFile.lastModified,
+              contentHash = oldSnap.contentHash,
+              remoteFileId = remoteId,
+              remoteParentId = targetParentId,
+              seenAt = System.currentTimeMillis(),
+            )
+          )
+          db.recordRenamedItem(
+            mappingId = mapping.id,
+            oldRelativePath = oldSnap.relativePath,
+            newLocalUri = newFile.localUri,
+            newFileName = newFile.fileName,
+            newRelativePath = newFile.relativePath,
+            mimeType = newFile.mimeType,
+            fileSize = newFile.fileSize,
+            lastModified = newFile.lastModified,
+            contentHash = oldSnap.contentHash,
+            sourceFolderName = mapping.localName,
+            destinationFolderId = mapping.driveFolderId,
+            destinationFolderName = mapping.driveFolderName,
+            destinationPath = buildDestPath(mapping.driveFolderPath, newFile.relativePath),
+            remoteFileId = remoteId,
+          )
+          db.markMappingSynced(mapping.id)
+          uploadedInRun += 1
+          lastUploadedName = newFile.fileName
+          emitState()
+        } catch (ex: AuthExpiredException) {
+          db.updateRuntimeState("AUTH_EXPIRED", lastError = ex.message)
+          notifications.showAlert(
+            settings.notificationsEnabled,
+            "Google Drive Reconnect Needed",
+            ex.message ?: "Authorization expired during rename.",
+          )
+          SyncEventBus.emit(
+            SyncEventBus.EVENT_AUTH_CHANGED,
+            authManager.getConnectedAccount()?.toWritableMap(),
+          )
+          emitState()
+          return false
+        } catch (_: Exception) {
+          // If remote rename fails (e.g., remote file missing), enqueue new file for upload.
+          db.deleteSnapshot(oldSnap.id)
+          db.enqueueOrUpdateUpload(
+            mappingId = mapping.id,
+            localUri = newFile.localUri,
+            fileName = newFile.fileName,
+            relativePath = newFile.relativePath,
+            mimeType = newFile.mimeType,
+            fileSize = newFile.fileSize,
+            lastModified = newFile.lastModified,
+            contentHash = oldSnap.contentHash,
+            sourceFolderName = mapping.localName,
+            destinationFolderId = mapping.driveFolderId,
+            destinationFolderName = mapping.driveFolderName,
+            destinationPath = buildDestPath(mapping.driveFolderPath, newFile.relativePath),
             remoteFileId = null,
             status = SyncFlowDbHelper.STATUS_PENDING,
           )
@@ -190,12 +267,9 @@ class SyncEngine(context: Context) {
       // 5. Promote any waiting items now that we're online and process queue.
       db.promoteWaitingForInternetToPending()
       val jobs = db.getPendingJobsForExecution(System.currentTimeMillis())
-      val subfolderCache = mutableMapOf<String, String>()
       var anyRetryScheduled = false
       var nextRetryDelaySec: Long? = null
       var anyHardFailure = false
-      var uploadedInRun = 0
-      var lastUploadedName: String? = null
 
       for ((jobIndex, job) in jobs.withIndex()) {
         val currentNet = connectivity.getNetworkStatus()
@@ -456,6 +530,11 @@ class SyncEngine(context: Context) {
       notifications.clearProgress()
       engineLock.unlock()
     }
+  }
+
+  private fun buildDestPath(driveRootPath: String, relativePath: String): String {
+    val subDir = relativePath.substringBeforeLast('/', "")
+    return if (subDir.isEmpty()) driveRootPath else "$driveRootPath / $subDir"
   }
 
   private fun resolveTargetFolderId(
