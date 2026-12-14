@@ -30,7 +30,7 @@ class SyncFlowAuthModule(private val reactContext: ReactApplicationContext) :
       resultCode: Int,
       data: Intent?,
     ) {
-      authManager.onActivityResult(requestCode, resultCode, data)
+      authManager.onActivityResult(activity, requestCode, resultCode, data)
     }
   }
 

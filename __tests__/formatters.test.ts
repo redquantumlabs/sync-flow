@@ -1,7 +1,9 @@
 import { darkPalette, lightPalette } from '../src/theme/theme';
 import {
   formatBytes,
+  formatClockTime,
   formatRelativeTime,
+  formatRelativeTimeWithClock,
   getSyncStateMeta,
   getUploadStatusMeta,
   parseExtensionsInput,
@@ -19,6 +21,25 @@ describe('formatters', () => {
     expect(formatRelativeTime(null)).toBe('Never');
     expect(formatRelativeTime(Date.now() - 10_000)).toBe('Just now');
     expect(formatRelativeTime(Date.now() - 5 * 60_000)).toBe('5m ago');
+  });
+
+  test('formats relative timestamps with 12-hour clock time', () => {
+    expect(formatRelativeTimeWithClock(null)).toBe('Never');
+
+    const nowTs = Date.now() - 10_000;
+    expect(formatRelativeTimeWithClock(nowTs)).toBe(
+      `Just now (${formatClockTime(nowTs)})`,
+    );
+
+    const threeMinsAgo = Date.now() - 3 * 60_000;
+    expect(formatRelativeTimeWithClock(threeMinsAgo)).toBe(
+      `3 minutes ago (${formatClockTime(threeMinsAgo)})`,
+    );
+
+    const oneMinAgo = Date.now() - 65_000;
+    expect(formatRelativeTimeWithClock(oneMinAgo)).toBe(
+      `1 minute ago (${formatClockTime(oneMinAgo)})`,
+    );
   });
 
   test('parses and deduplicates excluded extensions', () => {

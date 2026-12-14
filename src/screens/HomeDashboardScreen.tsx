@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -21,7 +21,10 @@ import { useAppTheme } from '../context/ThemeContext';
 import { useSyncFlow } from '../hooks/useSyncFlow';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { syncService } from '../services/syncService';
-import { formatRelativeTime, getSyncStateMeta } from '../utils/formatters';
+import {
+  formatRelativeTimeWithClock,
+  getSyncStateMeta,
+} from '../utils/formatters';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'HomeDashboard'>,
@@ -45,6 +48,17 @@ export function HomeDashboardScreen({ navigation }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [syncingTrigger, setSyncingTrigger] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [, setTimeTick] = useState(0);
+
+  useEffect(() => {
+    if (!stats.lastSyncAt) {
+      return;
+    }
+    const id = setInterval(() => {
+      setTimeTick((n) => n + 1);
+    }, 30_000);
+    return () => clearInterval(id);
+  }, [stats.lastSyncAt]);
 
   const syncStateMeta = getSyncStateMeta(stats.syncState, palette);
   const isConnected = account?.status === 'connected';
@@ -135,7 +149,7 @@ export function HomeDashboardScreen({ navigation }: Props) {
         </Text>
         <Text style={[styles.heroSub, { color: palette.textSecondary }]}>
           {isConnected
-            ? `Last successful sync: ${formatRelativeTime(stats.lastSyncAt)}`
+            ? `Last successful sync: ${formatRelativeTimeWithClock(stats.lastSyncAt)}`
             : 'Link your Google account to start backing up local folders.'}
         </Text>
 

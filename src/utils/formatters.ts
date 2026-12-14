@@ -41,6 +41,42 @@ export function formatRelativeTime(timestamp: number | null | undefined): string
   return new Date(timestamp).toLocaleDateString();
 }
 
+export function formatClockTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  const hours24 = date.getHours();
+  const period = hours24 >= 12 ? 'PM' : 'AM';
+  const hours12 = hours24 % 12 || 12;
+  const mins = String(date.getMinutes()).padStart(2, '0');
+  const hrs = String(hours12).padStart(2, '0');
+  return `${hrs}:${mins} ${period}`;
+}
+
+export function formatRelativeTimeWithClock(
+  timestamp: number | null | undefined,
+): string {
+  if (!timestamp) {
+    return 'Never';
+  }
+  const clock = formatClockTime(timestamp);
+  const diffMs = Math.max(0, Date.now() - timestamp);
+  if (diffMs < 60_000) {
+    return `Just now (${clock})`;
+  }
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 60) {
+    return `${mins} ${mins === 1 ? 'minute' : 'minutes'} ago (${clock})`;
+  }
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) {
+    return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago (${clock})`;
+  }
+  const days = Math.floor(hours / 24);
+  if (days < 7) {
+    return `${days} ${days === 1 ? 'day' : 'days'} ago (${clock})`;
+  }
+  return `${new Date(timestamp).toLocaleDateString()} (${clock})`;
+}
+
 export function formatTimestamp(timestamp: number | null | undefined): string {
   if (!timestamp) {
     return '—';

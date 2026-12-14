@@ -1,11 +1,14 @@
 package com.rql.syncflow.auth
 
+import android.accounts.Account
+import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
@@ -34,16 +37,22 @@ class GoogleAuthManager(context: Context) {
   @Volatile
   private var pendingConnectCallback: ((Result<DriveAccountRecord>) -> Unit)? = null
 
+  @Volatile
+  private var pendingSelectedAccount: Account? = null
+
   private val requiredScopes = listOf(
     Scope("https://www.googleapis.com/auth/drive"),
     Scope("email"),
     Scope("profile"),
   )
 
-  private fun buildAuthRequest(): AuthorizationRequest {
-    return AuthorizationRequest.builder()
+  private fun buildAuthRequest(account: Account? = null): AuthorizationRequest {
+    val builder = AuthorizationRequest.builder()
       .setRequestedScopes(requiredScopes)
-      .build()
+    if (account != null) {
+      builder.setAccount(account)
+    }
+    return builder.build()
   }
 
   fun startInteractiveConnect(
@@ -51,8 +60,34 @@ class GoogleAuthManager(context: Context) {
     callback: (Result<DriveAccountRecord>) -> Unit,
   ) {
     pendingConnectCallback = callback
+    val currentEmail = authStore.getAccount()?.email
+    val currentAccount = currentEmail?.let { Account(it, GOOGLE_ACCOUNT_TYPE) }
+
+    try {
+      val pickerIntent = AccountManager.newChooseAccountIntent(
+        currentAccount,
+        null,
+        arrayOf(GOOGLE_ACCOUNT_TYPE),
+        null,
+        null,
+        null,
+        null,
+      )
+      activity.startActivityForResult(pickerIntent, REQUEST_CODE_CHOOSE_ACCOUNT)
+    } catch (ex: Exception) {
+      Log.w(TAG, "Account picker unavailable, falling back to direct authorize", ex)
+      authorizeWithAccount(activity, currentAccount, allowClearRetry = true)
+    }
+  }
+
+  private fun authorizeWithAccount(
+    activity: Activity,
+    account: Account?,
+    allowClearRetry: Boolean,
+  ) {
+    pendingSelectedAccount = account
     val client = Identity.getAuthorizationClient(activity)
-    client.authorize(buildAuthRequest())
+    client.authorize(buildAuthRequest(account))
       .addOnSuccessListener { result ->
         if (result.hasResolution()) {
           val pendingIntent = result.pendingIntent
@@ -77,7 +112,7 @@ class GoogleAuthManager(context: Context) {
             )
           }
         } else {
-          handleAuthorizationResult(result)
+          handleAuthorizationResult(activity, result, account, allowClearRetry)
         }
       }
       .addOnFailureListener { ex ->
@@ -87,14 +122,33 @@ class GoogleAuthManager(context: Context) {
       }
   }
 
-  fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+  fun onActivityResult(activity: Activity?, requestCode: Int, resultCode: Int, data: Intent?) {
+    if (requestCode == REQUEST_CODE_CHOOSE_ACCOUNT) {
+      if (resultCode != Activity.RESULT_OK || data == null) {
+        deliverConnectResult(Result.failure(Exception("Account selection was cancelled.")))
+        return
+      }
+      val accountName = data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.trim()
+      if (accountName.isNullOrEmpty()) {
+        deliverConnectResult(Result.failure(Exception("No Google account was selected.")))
+        return
+      }
+      val chosen = Account(accountName, GOOGLE_ACCOUNT_TYPE)
+      if (activity == null) {
+        deliverConnectResult(Result.failure(Exception("Android activity unavailable.")))
+        return
+      }
+      authorizeWithAccount(activity, chosen, allowClearRetry = true)
+      return
+    }
+
     if (requestCode != REQUEST_CODE_AUTHORIZE) return
     if (data != null) {
       try {
         val result = Identity.getAuthorizationClient(appContext)
           .getAuthorizationResultFromIntent(data)
         if (resultCode == Activity.RESULT_OK && !result.accessToken.isNullOrBlank()) {
-          handleAuthorizationResult(result)
+          handleAuthorizationResult(activity, result, pendingSelectedAccount, allowClearRetry = true)
           return
         }
         Log.w(TAG, "Auth resultCode=$resultCode, hasToken=${!result.accessToken.isNullOrBlank()}, extras=${data.extras?.keySet()}")
@@ -117,11 +171,15 @@ class GoogleAuthManager(context: Context) {
       }
       authStore.markAuthError(msg)
       deliverConnectResult(Result.failure(Exception(msg)))
-      return
     }
   }
 
-  private fun handleAuthorizationResult(result: AuthorizationResult) {
+  private fun handleAuthorizationResult(
+    activity: Activity?,
+    result: AuthorizationResult,
+    account: Account?,
+    allowClearRetry: Boolean,
+  ) {
     val token = result.accessToken
     if (token.isNullOrBlank()) {
       val msg = "Google did not return a Drive access token."
@@ -145,6 +203,18 @@ class GoogleAuthManager(context: Context) {
         val saved = authStore.getAccount()
           ?: throw Exception("Failed to persist Google account state.")
         deliverConnectResult(Result.success(saved))
+      } catch (ex: HttpUnauthorizedException) {
+        // Clear stale/revoked token from GMS cache and retry interactive authorization once.
+        clearGmsTokenQuietly(token)
+        if (allowClearRetry && activity != null && !activity.isFinishing) {
+          activity.runOnUiThread {
+            authorizeWithAccount(activity, account, allowClearRetry = false)
+          }
+        } else {
+          val msg = "Unable to load Google profile (HTTP 401). Please try connecting again."
+          authStore.markAuthError(msg)
+          deliverConnectResult(Result.failure(Exception(msg)))
+        }
       } catch (ex: Exception) {
         val msg = ex.message ?: "Failed to verify Google account profile."
         authStore.markAuthError(msg)
@@ -162,7 +232,7 @@ class GoogleAuthManager(context: Context) {
   fun getConnectedAccount(): DriveAccountRecord? = authStore.getAccount()
 
   fun getValidAccessToken(forceRefresh: Boolean = false): String {
-    val account = authStore.getAccount()
+    val accountRecord = authStore.getAccount()
       ?: throw AuthExpiredException("Google Drive account is not connected.")
 
     val cached = authStore.getAccessToken()
@@ -171,16 +241,21 @@ class GoogleAuthManager(context: Context) {
       return cached
     }
 
+    if (forceRefresh && !cached.isNullOrBlank()) {
+      clearGmsTokenQuietly(cached)
+    }
+
     val latch = CountDownLatch(1)
     var refreshedToken: String? = null
     var error: Exception? = null
 
+    val androidAccount = Account(accountRecord.email, GOOGLE_ACCOUNT_TYPE)
     Identity.getAuthorizationClient(appContext)
-      .authorize(buildAuthRequest())
+      .authorize(buildAuthRequest(androidAccount))
       .addOnSuccessListener { result ->
         if (result.hasResolution() || result.accessToken.isNullOrBlank()) {
           error = AuthExpiredException(
-            "Google Drive authorization expired. Please reconnect ${account.email}.",
+            "Google Drive authorization expired. Please reconnect ${accountRecord.email}.",
           )
         } else {
           refreshedToken = result.accessToken
@@ -214,7 +289,9 @@ class GoogleAuthManager(context: Context) {
   fun disconnect() {
     val token = authStore.getAccessToken()
     authStore.clear()
+    pendingSelectedAccount = null
     if (!token.isNullOrBlank()) {
+      clearGmsTokenQuietly(token)
       try {
         val body = FormBody.Builder().add("token", token).build()
         val req = Request.Builder()
@@ -228,9 +305,19 @@ class GoogleAuthManager(context: Context) {
     }
   }
 
+  private fun clearGmsTokenQuietly(token: String) {
+    try {
+      GoogleAuthUtil.clearToken(appContext, token)
+    } catch (ex: Exception) {
+      Log.w(TAG, "Failed to clear GMS cached token", ex)
+    }
+  }
+
   fun updateCachedQuota(usedBytes: Long, limitBytes: Long) {
     authStore.updateQuota(usedBytes, limitBytes)
   }
+
+  private class HttpUnauthorizedException(message: String) : Exception(message)
 
   private data class UserProfile(
     val email: String,
@@ -246,6 +333,9 @@ class GoogleAuthManager(context: Context) {
       .build()
     httpClient.newCall(req).execute().use { resp ->
       val body = resp.body?.string().orEmpty()
+      if (resp.code == 401) {
+        throw HttpUnauthorizedException("Unable to load Google profile (HTTP 401).")
+      }
       if (!resp.isSuccessful) {
         throw Exception("Unable to load Google profile (HTTP ${resp.code}).")
       }
@@ -314,7 +404,9 @@ class GoogleAuthManager(context: Context) {
 
   companion object {
     private const val TAG = "SyncFlowAuth"
+    private const val GOOGLE_ACCOUNT_TYPE = "com.google"
     const val REQUEST_CODE_AUTHORIZE = 9101
+    const val REQUEST_CODE_CHOOSE_ACCOUNT = 9104
     private const val TOKEN_TTL_MS = 50 * 60 * 1000L
   }
 }

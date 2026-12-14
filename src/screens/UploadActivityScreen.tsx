@@ -4,6 +4,7 @@ import { Button, Chip } from 'react-native-paper';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { UploadItemCard } from '../components/UploadItemCard';
 import { useAppTheme } from '../context/ThemeContext';
@@ -45,6 +46,12 @@ export function UploadActivityScreen({ navigation }: Props) {
 
   const [filter, setFilter] = useState<FilterOption>('ALL');
   const [refreshing, setRefreshing] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const uploadedCount = useMemo(
+    () => uploads.filter((u) => u.status === 'UPLOADED').length,
+    [uploads],
+  );
 
   const filtered = useMemo(() => {
     if (filter === 'ALL') {
@@ -106,7 +113,8 @@ export function UploadActivityScreen({ navigation }: Props) {
           <Button
             compact
             mode="text"
-            onPress={() => clearCompletedHistory().catch(() => {})}
+            disabled={uploadedCount === 0}
+            onPress={() => setConfirmClear(true)}
           >
             Clear Uploaded
           </Button>
@@ -138,6 +146,19 @@ export function UploadActivityScreen({ navigation }: Props) {
             onRemove={(id) => removeUploadItem(id).catch(() => {})}
           />
         )}
+      />
+
+      <ConfirmDialog
+        visible={confirmClear}
+        title="Clear Uploaded History?"
+        message={`Remove ${uploadedCount} completed upload ${uploadedCount === 1 ? 'entry' : 'entries'} from Activity? Files already backed up in Google Drive will not be affected, and pending or failed items will remain.`}
+        confirmLabel="Clear Uploaded"
+        destructive
+        onConfirm={() => {
+          setConfirmClear(false);
+          clearCompletedHistory().catch(() => {});
+        }}
+        onCancel={() => setConfirmClear(false)}
       />
     </View>
   );
