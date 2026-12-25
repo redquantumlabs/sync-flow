@@ -13,7 +13,7 @@ import {
   Portal,
   TextInput,
 } from 'react-native-paper';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { EmptyState } from '../components/EmptyState';
@@ -36,7 +36,6 @@ interface BreadcrumbNode {
 export function GoogleDriveDestinationScreen({ navigation, route }: Props) {
   const { localFolderId, localFolderName } = route.params ?? {};
   const { palette } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const { account, saveMapping } = useSyncFlow();
 
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbNode[]>([
@@ -141,7 +140,8 @@ export function GoogleDriveDestinationScreen({ navigation, route }: Props) {
 
   if (!isConnected) {
     return (
-      <View
+      <SafeAreaView
+        edges={['bottom']}
         style={[
           styles.screen,
           styles.centered,
@@ -155,12 +155,15 @@ export function GoogleDriveDestinationScreen({ navigation, route }: Props) {
           actionLabel="Connect Google Drive"
           onAction={() => navigation.navigate('GoogleDriveConnection')}
         />
-      </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+    <SafeAreaView
+      edges={['bottom']}
+      style={[styles.screen, { backgroundColor: palette.background }]}
+    >
       {/* Header Context Banner */}
       <View
         style={[
@@ -226,12 +229,7 @@ export function GoogleDriveDestinationScreen({ navigation, route }: Props) {
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingBottom: Math.max(24, insets.bottom + 16) },
-        ]}
-      >
+      <ScrollView contentContainerStyle={styles.listContent}>
         {error ? (
           <View
             style={[
@@ -317,8 +315,20 @@ export function GoogleDriveDestinationScreen({ navigation, route }: Props) {
       </ScrollView>
 
       <Portal>
-        <Dialog visible={createVisible} onDismiss={() => setCreateVisible(false)}>
-          <Dialog.Title>New Drive Folder</Dialog.Title>
+        <Dialog
+          visible={createVisible}
+          onDismiss={() => setCreateVisible(false)}
+          style={[
+            styles.dialog,
+            {
+              backgroundColor: palette.surfaceElevated,
+              borderColor: palette.border,
+            },
+          ]}
+        >
+          <Dialog.Title style={{ color: palette.textPrimary }}>
+            New Drive Folder
+          </Dialog.Title>
           <Dialog.Content>
             <TextInput
               label="Folder name"
@@ -341,7 +351,7 @@ export function GoogleDriveDestinationScreen({ navigation, route }: Props) {
           </Dialog.Actions>
         </Dialog>
       </Portal>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -425,5 +435,9 @@ const styles = StyleSheet.create({
   },
   folderHint: {
     fontSize: 11,
+  },
+  dialog: {
+    borderRadius: 24,
+    borderWidth: 1,
   },
 });

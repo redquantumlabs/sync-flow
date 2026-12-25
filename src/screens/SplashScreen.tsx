@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSyncFlow } from '../hooks/useSyncFlow';
 import { useAppTheme } from '../context/ThemeContext';
@@ -27,7 +28,9 @@ export function SplashScreen({ navigation }: Props) {
   }, [initialized, navigation, settings.onboardingCompleted]);
 
   return (
-    <View style={[styles.container, { backgroundColor: palette.background }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: palette.background }]}
+    >
       <View style={[styles.logoCard, { borderColor: palette.border }]}>
         <Image
           source={require('../../assets/bootsplash_logo.png')}
@@ -44,7 +47,7 @@ export function SplashScreen({ navigation }: Props) {
         color={palette.primary}
         style={styles.loader}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 

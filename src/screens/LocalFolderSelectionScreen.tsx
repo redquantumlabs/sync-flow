@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from 'react-native-paper';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -19,7 +19,6 @@ type Props = NativeStackScreenProps<
 
 export function LocalFolderSelectionScreen({ navigation }: Props) {
   const { palette } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const { localFolders, mappings, pickLocalFolder, removeLocalFolder } =
     useSyncFlow();
 
@@ -64,13 +63,14 @@ export function LocalFolderSelectionScreen({ navigation }: Props) {
   };
 
   return (
-    <ScrollView
+    <SafeAreaView
+      edges={['bottom']}
       style={[styles.screen, { backgroundColor: palette.background }]}
-      contentContainerStyle={[
-        styles.content,
-        { paddingBottom: Math.max(24, insets.bottom + 16) },
-      ]}
     >
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+      >
       <View
         style={[
           styles.infoCard,
@@ -248,7 +248,8 @@ export function LocalFolderSelectionScreen({ navigation }: Props) {
         onConfirm={confirmDelete}
         onCancel={() => setFolderToRemove(null)}
       />
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

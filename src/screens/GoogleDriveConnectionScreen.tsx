@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from 'react-native-paper';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -18,7 +18,6 @@ type Props = NativeStackScreenProps<
 
 export function GoogleDriveConnectionScreen({ navigation }: Props) {
   const { palette } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const { account, isBusy, connectAccount, disconnectAccount } = useSyncFlow();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
@@ -53,13 +52,14 @@ export function GoogleDriveConnectionScreen({ navigation }: Props) {
   };
 
   return (
-    <ScrollView
+    <SafeAreaView
+      edges={['bottom']}
       style={[styles.screen, { backgroundColor: palette.background }]}
-      contentContainerStyle={[
-        styles.content,
-        { paddingBottom: Math.max(24, insets.bottom + 16) },
-      ]}
     >
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+      >
       <View
         style={[
           styles.card,
@@ -246,7 +246,8 @@ export function GoogleDriveConnectionScreen({ navigation }: Props) {
         onConfirm={handleDisconnect}
         onCancel={() => setConfirmDisconnect(false)}
       />
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

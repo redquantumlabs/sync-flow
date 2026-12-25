@@ -59,8 +59,8 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: palette.surface,
           borderTopColor: palette.border,
-          height: 60 + insets.bottom,
-          paddingBottom: Math.max(8, insets.bottom),
+          height: 62 + insets.bottom,
+          paddingBottom: insets.bottom > 0 ? insets.bottom + 4 : 8,
           paddingTop: 6,
         },
         tabBarActiveTintColor: palette.primary,

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, ProgressBar } from 'react-native-paper';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -15,7 +15,6 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AccountSettings'>;
 
 export function AccountSettingsScreen({ navigation }: Props) {
   const { palette } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const {
     account,
     buildInfo,
@@ -33,13 +32,14 @@ export function AccountSettingsScreen({ navigation }: Props) {
   const quotaRatio = limit > 0 ? Math.min(1, used / limit) : 0;
 
   return (
-    <ScrollView
+    <SafeAreaView
+      edges={['bottom']}
       style={[styles.screen, { backgroundColor: palette.background }]}
-      contentContainerStyle={[
-        styles.content,
-        { paddingBottom: Math.max(24, insets.bottom + 16) },
-      ]}
     >
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+      >
       <View
         style={[
           styles.card,
@@ -184,7 +184,8 @@ export function AccountSettingsScreen({ navigation }: Props) {
         }}
         onCancel={() => setConfirmClearHistory(false)}
       />
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

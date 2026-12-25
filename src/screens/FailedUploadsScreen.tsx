@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { Button } from 'react-native-paper';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { EmptyState } from '../components/EmptyState';
 import { UploadItemCard } from '../components/UploadItemCard';
@@ -17,7 +17,6 @@ function ItemSeparator() {
 
 export function FailedUploadsScreen({ navigation }: Props) {
   const { palette } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const { failedUploads, retryUpload, retryAllFailed, removeUploadItem } =
     useSyncFlow();
   const [retryingAll, setRetryingAll] = useState(false);
@@ -32,7 +31,10 @@ export function FailedUploadsScreen({ navigation }: Props) {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+    <SafeAreaView
+      edges={['bottom']}
+      style={[styles.screen, { backgroundColor: palette.background }]}
+    >
       {failedUploads.length > 0 ? (
         <View
           style={[
@@ -60,10 +62,7 @@ export function FailedUploadsScreen({ navigation }: Props) {
       <FlatList
         data={failedUploads}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingBottom: Math.max(28, insets.bottom + 16) },
-        ]}
+        contentContainerStyle={styles.listContent}
         ItemSeparatorComponent={ItemSeparator}
         ListEmptyComponent={
           <EmptyState
@@ -82,7 +81,7 @@ export function FailedUploadsScreen({ navigation }: Props) {
           />
         )}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 

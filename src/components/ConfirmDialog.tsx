@@ -28,8 +28,20 @@ export function ConfirmDialog({
 
   return (
     <Portal>
-      <Dialog visible={visible} onDismiss={onCancel}>
-        <Dialog.Title>{title}</Dialog.Title>
+      <Dialog
+        visible={visible}
+        onDismiss={onCancel}
+        style={[
+          styles.dialog,
+          {
+            backgroundColor: palette.surfaceElevated,
+            borderColor: palette.border,
+          },
+        ]}
+      >
+        <Dialog.Title style={{ color: palette.textPrimary }}>
+          {title}
+        </Dialog.Title>
         <Dialog.Content>
           <Text style={[styles.message, { color: palette.textSecondary }]}>
             {message}
@@ -50,6 +62,10 @@ export function ConfirmDialog({
 }
 
 const styles = StyleSheet.create({
+  dialog: {
+    borderRadius: 24,
+    borderWidth: 1,
+  },
   message: {
     lineHeight: 20,
   },

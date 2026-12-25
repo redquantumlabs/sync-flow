@@ -86,7 +86,7 @@ export const darkPalette: SyncFlowPalette = {
 
 export const lightPaperTheme: MD3Theme = {
   ...MD3LightTheme,
-  roundness: 16,
+  roundness: 4,
   colors: {
     ...MD3LightTheme.colors,
     primary: lightPalette.primary,
@@ -103,12 +103,21 @@ export const lightPaperTheme: MD3Theme = {
     outline: lightPalette.border,
     error: lightPalette.error,
     errorContainer: lightPalette.errorContainer,
+    backdrop: 'rgba(15, 23, 42, 0.48)',
+    elevation: {
+      level0: 'transparent',
+      level1: lightPalette.surface,
+      level2: lightPalette.surface,
+      level3: lightPalette.surfaceElevated,
+      level4: lightPalette.surfaceElevated,
+      level5: lightPalette.surfaceVariant,
+    },
   },
 };
 
 export const darkPaperTheme: MD3Theme = {
   ...MD3DarkTheme,
-  roundness: 16,
+  roundness: 4,
   colors: {
     ...MD3DarkTheme.colors,
     primary: darkPalette.primary,
@@ -125,5 +134,14 @@ export const darkPaperTheme: MD3Theme = {
     outline: darkPalette.border,
     error: darkPalette.error,
     errorContainer: darkPalette.errorContainer,
+    backdrop: 'rgba(2, 6, 23, 0.72)',
+    elevation: {
+      level0: 'transparent',
+      level1: darkPalette.surface,
+      level2: darkPalette.surface,
+      level3: darkPalette.surfaceElevated,
+      level4: darkPalette.surfaceElevated,
+      level5: darkPalette.surfaceVariant,
+    },
   },
 };
