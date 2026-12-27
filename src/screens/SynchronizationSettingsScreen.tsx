@@ -266,7 +266,7 @@ export function SynchronizationSettingsScreen({ navigation }: Props) {
         </Text>
         <SettingRow
           title="Delete from Drive When Deleted Locally"
-          subtitle="Off by default. When enabled, deleting a local file also moves its backed-up Drive copy to trash."
+          subtitle="Global setting (off by default). When enabled, applies to all folders. When off, you can enable it per folder in Folders."
           value={settings.deleteRemoteOnLocalDelete}
           onValueChange={(v) => {
             if (v) {

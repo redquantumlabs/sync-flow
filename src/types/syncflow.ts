@@ -58,6 +58,7 @@ export interface FolderMapping {
   driveFolderName: string;
   driveFolderPath: string;
   enabled: boolean;
+  deleteRemoteOnLocalDelete: boolean;
   createdAt: number;
   lastSyncedAt?: number | null;
   uploadedCount: number;

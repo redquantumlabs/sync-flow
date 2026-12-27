@@ -51,6 +51,7 @@ interface SyncFlowContextValue {
     driveFolderPath: string;
   }) => Promise<FolderMapping>;
   toggleMapping: (mappingId: string, enabled: boolean) => Promise<void>;
+  setMappingDeleteBehavior: (mappingId: string, enabled: boolean) => Promise<void>;
   removeMapping: (mappingId: string) => Promise<void>;
   syncNow: () => Promise<void>;
   retryUpload: (itemId: string) => Promise<void>;
@@ -256,6 +257,14 @@ export function SyncFlowProvider({ children }: { children: React.ReactNode }) {
     [refreshSyncState],
   );
 
+  const setMappingDeleteBehavior = useCallback(
+    async (mappingId: string, enabled: boolean) => {
+      await folderService.setMappingDeleteBehavior(mappingId, enabled);
+      await refreshSyncState();
+    },
+    [refreshSyncState],
+  );
+
   const removeMapping = useCallback(
     async (mappingId: string) => {
       await folderService.removeFolderMapping(mappingId);
@@ -325,6 +334,7 @@ export function SyncFlowProvider({ children }: { children: React.ReactNode }) {
       removeLocalFolder,
       saveMapping,
       toggleMapping,
+      setMappingDeleteBehavior,
       removeMapping,
       syncNow,
       retryUpload,
@@ -352,6 +362,7 @@ export function SyncFlowProvider({ children }: { children: React.ReactNode }) {
       removeLocalFolder,
       saveMapping,
       toggleMapping,
+      setMappingDeleteBehavior,
       removeMapping,
       syncNow,
       retryUpload,

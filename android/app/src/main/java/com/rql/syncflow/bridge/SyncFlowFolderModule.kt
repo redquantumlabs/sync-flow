@@ -198,6 +198,19 @@ class SyncFlowFolderModule(private val reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
+  fun setMappingDeleteBehavior(mappingId: String, enabled: Boolean, promise: Promise) {
+    executor.execute {
+      try {
+        val updated = db.setFolderMappingDeleteBehavior(mappingId, enabled)
+          ?: throw IllegalStateException("Folder mapping not found.")
+        promise.resolve(updated.toWritableMap())
+      } catch (ex: Exception) {
+        promise.reject("MAPPING_DELETE_BEHAVIOR_ERROR", ex.message, ex)
+      }
+    }
+  }
+
+  @ReactMethod
   fun removeFolderMapping(mappingId: String, promise: Promise) {
     executor.execute {
       try {

@@ -24,12 +24,18 @@ export function FolderMappingScreen({ navigation }: Props) {
     account,
     localFolders,
     mappings,
+    settings,
     toggleMapping,
+    setMappingDeleteBehavior,
     removeMapping,
     pickLocalFolder,
   } = useSyncFlow();
 
   const [mappingToDelete, setMappingToDelete] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [mappingToEnableDelete, setMappingToEnableDelete] = useState<{
     id: string;
     name: string;
   } | null>(null);
@@ -265,6 +271,48 @@ export function FolderMappingScreen({ navigation }: Props) {
                 </View>
               </View>
 
+              <View style={styles.deleteOptionRow}>
+                <View style={styles.deleteOptionCopy}>
+                  <Text
+                    style={[
+                      styles.deleteOptionTitle,
+                      { color: palette.textPrimary },
+                    ]}
+                  >
+                    Delete from Drive on local delete
+                  </Text>
+                  <Text
+                    style={[
+                      styles.deleteOptionSub,
+                      { color: palette.textMuted },
+                    ]}
+                  >
+                    {settings.deleteRemoteOnLocalDelete
+                      ? 'Enabled globally for all folders in Sync Settings'
+                      : mapping.deleteRemoteOnLocalDelete
+                      ? 'Trashes Drive copy when local file is deleted in this folder'
+                      : 'Keep Drive backups when local files are deleted'}
+                  </Text>
+                </View>
+                <Switch
+                  disabled={settings.deleteRemoteOnLocalDelete}
+                  value={
+                    settings.deleteRemoteOnLocalDelete ||
+                    mapping.deleteRemoteOnLocalDelete
+                  }
+                  onValueChange={(val) => {
+                    if (val) {
+                      setMappingToEnableDelete({
+                        id: mapping.id,
+                        name: mapping.localName,
+                      });
+                    } else {
+                      setMappingDeleteBehavior(mapping.id, false).catch(() => {});
+                    }
+                  }}
+                />
+              </View>
+
               <View style={styles.mappingFooter}>
                 <Text style={[styles.footerMeta, { color: palette.textMuted }]}>
                   {mapping.uploadedCount} uploaded • {mapping.pendingCount}{' '}
@@ -311,6 +359,22 @@ export function FolderMappingScreen({ navigation }: Props) {
         destructive
         onConfirm={confirmDelete}
         onCancel={() => setMappingToDelete(null)}
+      />
+
+      <ConfirmDialog
+        visible={Boolean(mappingToEnableDelete)}
+        title="Enable Drive Deletion for Folder?"
+        message={`When enabled for "${mappingToEnableDelete?.name ?? ''}", deleting a local file inside this folder will also move its backed-up Google Drive copy to trash during synchronization.`}
+        confirmLabel="Enable"
+        destructive
+        onConfirm={() => {
+          const target = mappingToEnableDelete;
+          setMappingToEnableDelete(null);
+          if (target) {
+            setMappingDeleteBehavior(target.id, true).catch(() => {});
+          }
+        }}
+        onCancel={() => setMappingToEnableDelete(null)}
       />
     </ScrollView>
   );
@@ -411,6 +475,27 @@ const styles = StyleSheet.create({
   },
   arrowWrap: {
     paddingLeft: 1,
+  },
+  deleteOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#94A3B833',
+    paddingTop: 10,
+  },
+  deleteOptionCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  deleteOptionTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  deleteOptionSub: {
+    fontSize: 11,
+    lineHeight: 15,
   },
   mappingFooter: {
     gap: 6,

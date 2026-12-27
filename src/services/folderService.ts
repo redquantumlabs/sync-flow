@@ -41,6 +41,13 @@ export const folderService = {
     return NativeFolders.module.toggleFolderMapping(mappingId, enabled);
   },
 
+  async setMappingDeleteBehavior(
+    mappingId: string,
+    enabled: boolean,
+  ): Promise<FolderMapping> {
+    return NativeFolders.module.setMappingDeleteBehavior(mappingId, enabled);
+  },
+
   async removeFolderMapping(mappingId: string): Promise<void> {
     return NativeFolders.module.removeFolderMapping(mappingId);
   },

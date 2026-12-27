@@ -1,11 +1,13 @@
 import { NativeModules } from 'react-native';
 import { driveService } from '../src/services/driveService';
+import { folderService } from '../src/services/folderService';
 import { DEFAULT_SYNC_SETTINGS, settingsService } from '../src/services/settingsService';
 import { syncService } from '../src/services/syncService';
 
 describe('services native bridge integration', () => {
   afterEach(() => {
     delete NativeModules.SyncFlowDrive;
+    delete NativeModules.SyncFlowFolders;
     delete NativeModules.SyncFlowSettings;
   });
 
@@ -36,5 +38,19 @@ describe('services native bridge integration', () => {
     const created = await driveService.createFolder('  Work  ', 'root');
     expect(createFolder).toHaveBeenCalledWith('Work', 'root');
     expect(created.name).toBe('Work');
+  });
+
+  test('folderService updates per-folder deletion behavior', async () => {
+    const setMappingDeleteBehavior = jest.fn().mockResolvedValue({
+      id: 'map-1',
+      deleteRemoteOnLocalDelete: true,
+    });
+    NativeModules.SyncFlowFolders = {
+      setMappingDeleteBehavior,
+    };
+
+    const updated = await folderService.setMappingDeleteBehavior('map-1', true);
+    expect(setMappingDeleteBehavior).toHaveBeenCalledWith('map-1', true);
+    expect(updated.deleteRemoteOnLocalDelete).toBe(true);
   });
 });

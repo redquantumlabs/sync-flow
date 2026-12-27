@@ -189,12 +189,14 @@ class SafScanner(private val context: Context) {
       file to (computeSha256(file.localUri) ?: "")
     }
 
+    val effectiveDeleteRemote =
+      settings.deleteRemoteOnLocalDelete || mapping.deleteRemoteOnLocalDelete
     for (missing in missingSnapshots) {
       val missingDir = missing.relativePath.substringBeforeLast('/', "")
       val match = newFilesWithHashes.firstOrNull { (candidate, hash) ->
         val candidateDir = candidate.relativePath.substringBeforeLast('/', "")
         val sameFolderOrDeleteEnabled =
-          (missingDir == candidateDir) || settings.deleteRemoteOnLocalDelete
+          (missingDir == candidateDir) || effectiveDeleteRemote
         sameFolderOrDeleteEnabled &&
           candidate.relativePath !in matchedNewPaths &&
           missing.remoteFileId != null &&

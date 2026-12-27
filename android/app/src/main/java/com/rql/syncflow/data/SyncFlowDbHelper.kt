@@ -44,6 +44,7 @@ class SyncFlowDbHelper private constructor(context: Context) :
         drive_folder_name TEXT NOT NULL,
         drive_folder_path TEXT NOT NULL,
         enabled INTEGER NOT NULL DEFAULT 1,
+        delete_remote_on_local_delete INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         last_synced_at INTEGER,
         FOREIGN KEY (local_folder_id) REFERENCES local_folders(id) ON DELETE CASCADE
@@ -148,7 +149,11 @@ class SyncFlowDbHelper private constructor(context: Context) :
   }
 
   override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-    // Future schema migrations go here.
+    if (oldVersion < 2) {
+      db.execSQL(
+        "ALTER TABLE folder_mappings ADD COLUMN delete_remote_on_local_delete INTEGER NOT NULL DEFAULT 0",
+      )
+    }
   }
 
   // ---------------- Local Folders ----------------
@@ -299,6 +304,15 @@ class SyncFlowDbHelper private constructor(context: Context) :
   }
 
   @Synchronized
+  fun setFolderMappingDeleteBehavior(mappingId: String, enabled: Boolean): FolderMappingRecord? {
+    val values = ContentValues().apply {
+      put("delete_remote_on_local_delete", if (enabled) 1 else 0)
+    }
+    writableDatabase.update("folder_mappings", values, "id = ?", arrayOf(mappingId))
+    return getFolderMappingById(mappingId)
+  }
+
+  @Synchronized
   fun markMappingSynced(mappingId: String) {
     val values = ContentValues().apply {
       put("last_synced_at", System.currentTimeMillis())
@@ -357,6 +371,7 @@ class SyncFlowDbHelper private constructor(context: Context) :
     driveFolderName = c.getString(c.getColumnIndexOrThrow("drive_folder_name")),
     driveFolderPath = c.getString(c.getColumnIndexOrThrow("drive_folder_path")),
     enabled = c.getInt(c.getColumnIndexOrThrow("enabled")) == 1,
+    deleteRemoteOnLocalDelete = c.getInt(c.getColumnIndexOrThrow("delete_remote_on_local_delete")) == 1,
     createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
     lastSyncedAt = c.getLongOrNull("last_synced_at"),
     uploadedCount = c.getInt(c.getColumnIndexOrThrow("uploaded_cnt")),
@@ -917,7 +932,7 @@ class SyncFlowDbHelper private constructor(context: Context) :
 
   companion object {
     private const val DB_NAME = "syncflow.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
 
     const val STATUS_PENDING = "PENDING"
     const val STATUS_UPLOADING = "UPLOADING"

@@ -74,6 +74,7 @@ data class FolderMappingRecord(
   val driveFolderName: String,
   val driveFolderPath: String,
   val enabled: Boolean,
+  val deleteRemoteOnLocalDelete: Boolean,
   val createdAt: Long,
   val lastSyncedAt: Long?,
   val uploadedCount: Int,
@@ -89,6 +90,7 @@ data class FolderMappingRecord(
     putString("driveFolderName", driveFolderName)
     putString("driveFolderPath", driveFolderPath)
     putBoolean("enabled", enabled)
+    putBoolean("deleteRemoteOnLocalDelete", deleteRemoteOnLocalDelete)
     putDouble("createdAt", createdAt.toDouble())
     if (lastSyncedAt != null) putDouble("lastSyncedAt", lastSyncedAt.toDouble()) else putNull("lastSyncedAt")
     putInt("uploadedCount", uploadedCount)

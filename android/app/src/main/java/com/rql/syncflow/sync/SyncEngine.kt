@@ -32,9 +32,15 @@ class SyncEngine(context: Context) {
     for (mapping in mappings) {
       if (!scanner.hasPersistedReadPermission(mapping.localUri)) continue
       val scan = scanner.scanAndQueueMapping(mapping, settings)
+      val shouldDeleteRemote =
+        settings.deleteRemoteOnLocalDelete || mapping.deleteRemoteOnLocalDelete
       totalQueued += scan.queuedCount + scan.renamedItems.size
-      for (deleted in scan.deletedSnapshots) {
-        db.deleteSnapshot(deleted.id)
+      if (shouldDeleteRemote) {
+        totalQueued += scan.deletedSnapshots.size
+      } else {
+        for (deleted in scan.deletedSnapshots) {
+          db.deleteSnapshot(deleted.id)
+        }
       }
     }
     emitState()
@@ -252,8 +258,14 @@ class SyncEngine(context: Context) {
         }
       }
 
+      val mappingsById = mappings.associateBy { it.id }
+
       for (deleted in pendingDeletes) {
-        if (settings.deleteRemoteOnLocalDelete && !deleted.remoteFileId.isNullOrBlank()) {
+        val mappingDeleteEnabled =
+          mappingsById[deleted.mappingId]?.deleteRemoteOnLocalDelete == true
+        val shouldDeleteRemote =
+          settings.deleteRemoteOnLocalDelete || mappingDeleteEnabled
+        if (shouldDeleteRemote && !deleted.remoteFileId.isNullOrBlank()) {
           try {
             driveClient.trashRemoteFile(token, deleted.remoteFileId)
           } catch (_: Exception) {

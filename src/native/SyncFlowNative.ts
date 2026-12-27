@@ -38,6 +38,7 @@ interface NativeFolderModule {
     enabled: boolean;
   }): Promise<FolderMapping>;
   toggleFolderMapping(mappingId: string, enabled: boolean): Promise<FolderMapping>;
+  setMappingDeleteBehavior(mappingId: string, enabled: boolean): Promise<FolderMapping>;
   removeFolderMapping(mappingId: string): Promise<void>;
 }
 
